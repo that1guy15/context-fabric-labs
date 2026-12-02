@@ -1,0 +1,36 @@
+{
+  "model": "qwen3:8b",
+  "prefix_tokens": 8000,
+  "rows": [
+    {
+      "case": "1 cold",
+      "from_cache": 0,
+      "recomputed": 8011,
+      "prompt_ms": 11476.6
+    },
+    {
+      "case": "2 identical repeat",
+      "from_cache": 8010,
+      "recomputed": 1,
+      "prompt_ms": 17.7
+    },
+    {
+      "case": "3 new question at the end",
+      "from_cache": 8002,
+      "recomputed": 6,
+      "prompt_ms": 32.5
+    },
+    {
+      "case": "4 one word changed at the start",
+      "from_cache": 0,
+      "recomputed": 8013,
+      "prompt_ms": 12148.8
+    },
+    {
+      "case": "5 one word changed in the middle",
+      "from_cache": 3984,
+      "recomputed": 4028,
+      "prompt_ms": 6931.0
+    }
+  ]
+}

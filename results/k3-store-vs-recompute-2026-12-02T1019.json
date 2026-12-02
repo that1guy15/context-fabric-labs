@@ -1,0 +1,80 @@
+{
+  "models": [
+    "qwen3:8b",
+    "qwen3:32b"
+  ],
+  "rows": [
+    {
+      "model": "qwen3:8b",
+      "tokens": 2000,
+      "recompute_ms": 2969.6,
+      "kv_bytes": 294944916,
+      "kib_per_token": 144.0,
+      "save_ms": 132.4,
+      "restore_ms": 17.8,
+      "after_restore_from_cache": 1999,
+      "after_restore_recomputed": 1,
+      "crossover_gbit_s": 0.79
+    },
+    {
+      "model": "qwen3:8b",
+      "tokens": 8000,
+      "recompute_ms": 12561.4,
+      "kv_bytes": 1179776916,
+      "kib_per_token": 144.0,
+      "save_ms": 315.5,
+      "restore_ms": 70.1,
+      "after_restore_from_cache": 7999,
+      "after_restore_recomputed": 1,
+      "crossover_gbit_s": 0.75
+    },
+    {
+      "model": "qwen3:8b",
+      "tokens": 24000,
+      "recompute_ms": 57895.0,
+      "kv_bytes": 3539328916,
+      "kib_per_token": 144.0,
+      "save_ms": 556.1,
+      "restore_ms": 246.1,
+      "after_restore_from_cache": 23999,
+      "after_restore_recomputed": 1,
+      "crossover_gbit_s": 0.49
+    },
+    {
+      "model": "qwen3:32b",
+      "tokens": 2000,
+      "recompute_ms": 12167.9,
+      "kv_bytes": 524321588,
+      "kib_per_token": 256.0,
+      "save_ms": 62.7,
+      "restore_ms": 37.4,
+      "after_restore_from_cache": 1999,
+      "after_restore_recomputed": 1,
+      "crossover_gbit_s": 0.34
+    },
+    {
+      "model": "qwen3:32b",
+      "tokens": 8000,
+      "recompute_ms": 56026.9,
+      "kv_bytes": 2097281588,
+      "kib_per_token": 256.0,
+      "save_ms": 297.2,
+      "restore_ms": 130.3,
+      "after_restore_from_cache": 7999,
+      "after_restore_recomputed": 1,
+      "crossover_gbit_s": 0.3
+    },
+    {
+      "model": "qwen3:32b",
+      "tokens": 24000,
+      "recompute_ms": 232739.1,
+      "kv_bytes": 6291841588,
+      "kib_per_token": 256.0,
+      "save_ms": 964.7,
+      "restore_ms": 433.0,
+      "after_restore_from_cache": 23999,
+      "after_restore_recomputed": 1,
+      "crossover_gbit_s": 0.22
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+# Context Fabric Labs
+
+Hands-on labs for [The Context Fabric](https://abstractryan.substack.com), a series for infrastructure teams about
+AI context as infrastructure: what goes into a model's context, what caching does, and how to run, share and
+secure it across a company.
+
+Each lab measures something real on hardware you own, with local models. The rule: every number a lab reports
+comes from the tool's own output or a timer around a real request. Ratios and crossovers computed from those
+numbers are labelled as computed.
+
+## What you need
+
+- macOS or Linux, and Python 3.10 or newer. The labs use only the standard library.
+- [llama.cpp](https://github.com/ggml-org/llama.cpp), with `llama-server` on your PATH. On a Mac:
+  `brew install llama.cpp`.
+- A model in GGUF format. Either pass an [Ollama](https://ollama.com) tag such as `qwen3:8b` (the labs reuse the
+  file Ollama already downloaded) or pass the path to any `.gguf` file.
+
+## Run
+
+```bash
+make k1                          # KV cache size vs the arithmetic (default qwen3:8b)
+make k2                          # prefix-cache hits and misses
+make k3                          # store vs recompute (qwen3:8b and qwen3:32b)
+make k1 MODEL=qwen3:32b          # any Ollama tag
+make k2 MODEL=~/models/my.gguf   # or any GGUF file
+```
+
+Results land in `results/` as JSON plus a markdown table, and `results/LATEST.md` collects the newest run of each
+lab.
+
+## Labs
+
+| Lab | Question | Reference result (Apple M4 Max, Qwen3) |
+|---|---|---|
+| K1 `labs/k1_kv_size` | Does the KV-cache size arithmetic match what the engine allocates, across context lengths and cache precisions? | Exact match for Qwen3-8B: 144 KiB per token at f16, 76.5 at q8_0, 40.5 at q4_0 |
+| K2 `labs/k2_prefix_hits` | When does a prefix-cache hit happen, and what does one changed word cost? | One word changed at the start recomputed all 8,013 tokens of an 8,000-token context; a new question at the end recomputed 6 |
+| K3 `labs/k3_store_vs_recompute` | Above what link speed does fetching a saved KV cache beat recomputing it? | 0.22–0.79 Gbit/s (computed): lower for the bigger model and for longer prompts |
+
+The shared context every K2 and K3 request carries is `data/team-context.md`, a fictional platform team's
+conventions file. It stands in for the context file an infrastructure team hands to its agents.
+
+**Coming next:**
+- **K4:** cache timing across tenants.
+- **K5:** fetching a KV cache over a shaped network link.
+- **M-series:** memory engines and separation of roles: scope leaks across caller IDs, permission inheritance from
+  sources, an audit record of which agent acted for which person, erasure, poisoning and recovery.
+
+## Read these numbers carefully
+
+- **A laptop isn't a datacenter.** A GPU server recomputes much faster, so its K3 crossover is higher. Re-run the
+  scripts on the hardware you care about; the shape of the trade-off is what transfers.
+- **K3's restore reads a file it just wrote,** so the operating system probably served it from memory. K5 will
+  measure a real fetch path.
+- **Crossover = KV bytes × 8 ÷ recompute seconds.** It ignores protocol overhead and contention.
+
+## Walk-throughs
+
+The code here is free and open. Step-by-step walk-throughs of each lab are for paid subscribers of
+[The Context Fabric](https://abstractryan.substack.com). They cover the full measurements, what the numbers mean,
+and how to adapt each lab to your own environment.
+
+## License
+
+Apache License 2.0. See `LICENSE`. Issues and pull requests are welcome.
