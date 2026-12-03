@@ -13,17 +13,23 @@ Usage: python3 labs/k2_prefix_hits/compare.py [your_results.json]   (default: yo
 
 import json
 import sys
+import textwrap
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from common.llama import LAB, RESULTS, newest_run  # noqa: E402
+
+def say(text: str, indent: str = "") -> None:
+    """Print a sentence wrapped to 78 columns."""
+    print(textwrap.fill(text, 78, initial_indent=indent, subsequent_indent=indent + "   "))
+
 
 REFERENCE = RESULTS / "k2-prefix-hits-qwen3-8b-2026-12-02T1013.json"
 
 
 def pattern_checks(rows: list[dict]) -> list[tuple[str, bool]]:
     """What K2 shows, checked on one run. These hold on any model, so they work when the token counts can't match."""
-    cold, repeat, new_question, start, middle = rows
+    cold, repeat, new_question, start, middle = rows[:5]  # any cases you add after these five aren't checked
     total = cold["from_cache"] + cold["recomputed"]
     return [
         ("The identical repeat reused the whole prompt except the last token", repeat["recomputed"] <= 1),
@@ -47,36 +53,37 @@ def main():
 
     same_setup = (run["model"], run["prefix_tokens"]) == (ref["model"], ref["prefix_tokens"])
     if same_setup:
-        print("1. Token counts. Same model and context as the reference, so these should be identical.")
+        say("1. Token counts. Same model and context as the reference, so these should be identical.")
     else:
-        print(f"1. Token counts. Your run used {run['model']} with {run['prefix_tokens']:,} context tokens and the "
-              f"reference used {ref['model']} with {ref['prefix_tokens']:,}, so these won't match. Check the "
-              "pattern in part 3 instead.")
-    print(f"   {'Case':<34}{'from cache':>21}{'recomputed':>21}")
-    print(f"   {'':<34}{'reference':>11}{'yours':>10}{'reference':>11}{'yours':>10}")
+        say(f"1. Token counts. Your run used {run['model']} with {run['prefix_tokens']:,} context tokens and the "
+            f"reference used {ref['model']} with {ref['prefix_tokens']:,}, so these won't match. Check the "
+            "pattern in part 3 instead.")
+    print(f"   {'':<33}{'from cache':>17}{'recomputed':>18}")
+    print(f"   {'Case':<33}{'ref':>9}{'yours':>8}{'ref':>10}{'yours':>8}")
     differ = 0
     for a, b in zip(ref["rows"], run["rows"]):
         same = (a["from_cache"], a["recomputed"]) == (b["from_cache"], b["recomputed"])
         differ += not same
-        print(f"   {b['case']:<34}{a['from_cache']:>11,}{b['from_cache']:>10,}{a['recomputed']:>11,}"
-              f"{b['recomputed']:>10,}   {'same' if same else 'different'}")
+        print(f"   {b['case']:<33}{a['from_cache']:>9,}{b['from_cache']:>8,}{a['recomputed']:>10,}"
+              f"{b['recomputed']:>8,}  {'same' if same else 'DIFF'}")
 
-    print("\n2. Prompt time in milliseconds. This depends on your hardware, so expect different numbers.")
-    print(f"   {'Case':<34}{'reference':>11}{'yours':>10}")
+    print()
+    say("2. Prompt time in milliseconds. This depends on your hardware, so expect different numbers.")
+    print(f"   {'Case':<33}{'ref':>10}{'yours':>10}")
     for a, b in zip(ref["rows"], run["rows"]):
-        print(f"   {b['case']:<34}{a['prompt_ms']:>11,.1f}{b['prompt_ms']:>10,.1f}")
+        print(f"   {b['case']:<33}{a['prompt_ms']:>10,.1f}{b['prompt_ms']:>10,.1f}")
 
     print("\n3. The pattern, checked on your run:")
     checks = pattern_checks(run["rows"])
     for text, ok in checks:
-        print(f"   {'yes' if ok else 'NO '}  {text}")
+        say(f"{'yes' if ok else 'NO '}  {text}", indent="   ")
 
     print()
     if all(ok for _, ok in checks) and (differ == 0 or not same_setup):
         print("Your run reproduces K2." + (" Every token count matches the reference." if same_setup else ""))
     else:
-        print("Something differs from what K2 expects. Check that no other program was using the GPU, then look at "
-              "results/k2-server.log for warnings.")
+        say("Something differs from what K2 expects. Check that no other program was using the GPU, then look at "
+            "results/k2-server.log for warnings.")
 
 
 if __name__ == "__main__":

@@ -134,6 +134,11 @@ def kv_report(log: str) -> dict:
 BYTES_PER_VALUE = {"f16": 2.0, "bf16": 2.0, "q8_0": 34 / 32, "q4_0": 18 / 32}
 
 
+def model_label(tag: str) -> str:
+    """The model as results files record it: the Ollama tag, or a GGUF file's name (never its full path)."""
+    return Path(tag).name if ("/" in tag or tag.endswith(".gguf")) else tag
+
+
 def slug(tag: str) -> str:
     """A results-file name for a model: an Ollama tag (qwen3:8b -> qwen3-8b) or a GGUF path (its file name)."""
     return Path(tag).stem if ("/" in tag or tag.endswith(".gguf")) else tag.replace(":", "-")

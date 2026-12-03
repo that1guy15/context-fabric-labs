@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from common.llama import CONTEXT, LAB, refresh_latest, RESULTS, Server, context_tokens, resolve_model, save, slug  # noqa: E402
+from common.llama import CONTEXT, LAB, refresh_latest, RESULTS, Server, context_tokens, resolve_model, model_label, save, slug  # noqa: E402
 
 TAG = sys.argv[1] if len(sys.argv) > 1 else "qwen3:8b"
 PREFIX_TOKENS = int(sys.argv[2]) if len(sys.argv) > 2 else 8000
@@ -44,13 +44,13 @@ def build_cases(prefix: str) -> list[tuple[str, str, str]]:
         ("2 identical repeat", "exactly the same prompt again", prefix + QUESTION_A),
         ("3 new question at the end", "same context, a different question", prefix + QUESTION_B),
         ("4 one word added at the start", '"Note: " in front of the same context', "Note: " + prefix + QUESTION_A),
-        ("5 one word changed in the middle", "the word halfway through replaced with CHANGED", middle + QUESTION_A),
+        ("5 one word changed in the middle", "the middle word replaced with CHANGED", middle + QUESTION_A),
     ]
 
 
 def main():
     print(f"K2: prefix-cache hits and misses, model {TAG}")
-    print(f"Starting llama-server with a {WINDOW:,}-token window. Loading the model can take a minute.")
+    print(f"Starting llama-server, {WINDOW:,}-token window. Loading the model can take a minute.")
     with Server(resolve_model(TAG), WINDOW, log=RESULTS / "k2-server.log") as srv:
         # The shared context every request carries: the team file, cut or repeated to exactly PREFIX_TOKENS tokens,
         # then turned back into text so each case can edit it as text.
@@ -72,14 +72,14 @@ def main():
             print(f"{name}: {what}")
             print(f"    from cache {t['cache_n']:>6,} | recomputed {t['prompt_n']:>6,} | {t['prompt_ms']:>10,.1f} ms")
 
-    out = save(f"k2-prefix-hits-{slug(TAG)}", {"model": TAG, "prefix_tokens": len(tokens), "rows": rows})
+    out = save(f"k2-prefix-hits-{slug(TAG)}", {"model": model_label(TAG), "prefix_tokens": len(tokens), "rows": rows})
     md = ["| Case | Tokens from cache | Tokens recomputed | Prompt time (ms) |", "|---|---|---|---|"]
     md += [f"| {r['case']} | {r['from_cache']:,} | {r['recomputed']:,} | {r['prompt_ms']:,.1f} |" for r in rows]
     out.with_suffix(".md").write_text(f"# K2: prefix-cache hits, {TAG}, {len(tokens):,}-token shared context\n\n"
                                       + "\n".join(md) + "\n")
     latest = refresh_latest()
-    print(f"\nSaved {out.relative_to(LAB)} and {out.with_suffix('.md').relative_to(LAB)}; "
-          f"updated {latest.relative_to(LAB)}")
+    print(f"\nResults: {out.relative_to(LAB)} (and .md)")
+    print(f"Updated: {latest.relative_to(LAB)}")
     print("Next: `make k2-compare` checks your run against the reference run.")
 
 

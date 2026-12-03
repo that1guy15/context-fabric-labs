@@ -10,10 +10,16 @@ Usage: python3 labs/k1_kv_size/compare.py [your_results.json]   (default: your n
 
 import json
 import sys
+import textwrap
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from common.llama import LAB, RESULTS, BYTES_PER_VALUE, newest_run  # noqa: E402
+
+def say(text: str, indent: str = "") -> None:
+    """Print a sentence wrapped to 78 columns."""
+    print(textwrap.fill(text, 78, initial_indent=indent, subsequent_indent=indent + "   "))
+
 
 REFERENCE = RESULTS / "k1-kv-size-qwen3-8b-2026-11-27T0951.json"
 
@@ -23,9 +29,10 @@ def pattern_checks(rows: list[dict]) -> list[tuple[str, bool]]:
     per_type = {}
     for r in rows:
         per_type.setdefault(r["type"], set()).add(r["kib_per_token"])
-    f16 = rows[0]["kib_per_token"]  # rows come in context order, f16 first
-    ratios_ok = all(abs(r["kib_per_token"] / f16 - BYTES_PER_VALUE[r["type"]] / BYTES_PER_VALUE["f16"]) < 0.001
-                    for r in rows)
+    f16 = {r["ctx"]: r["kib_per_token"] for r in rows if r["type"] == "f16"}  # the baseline at each context
+    ratios_ok = bool(f16) and all(
+        abs(r["kib_per_token"] / f16[r["ctx"]] - BYTES_PER_VALUE[r["type"]] / BYTES_PER_VALUE["f16"]) < 0.001
+        for r in rows if r["ctx"] in f16)
     return [
         ("llama.cpp's allocation matched the arithmetic in every row", all(r["match"] for r in rows)),
         ("The size per token is the same at every context length, so the cache grows in a straight line",
@@ -44,30 +51,32 @@ def main():
 
     shape = ("n_layer", "n_head_kv", "head_dim")
     same_model = all(ref["meta"][k] == run["meta"][k] for k in shape)
-    print("1. Model shape, from llama.cpp's log" + (". Same as the reference." if same_model else
-          ". Different from the reference, so the sizes in part 2 won't match. Check part 3 instead."))
+    say("1. Model shape, from llama.cpp's log" + (". Same as the reference." if same_model else
+        ". Different from the reference, so the sizes in part 2 won't match. Check part 3 instead."))
     for k, label in zip(shape, ("layers", "KV heads", "head size")):
         print(f"   {label:<10}reference {ref['meta'][k]:>4}   yours {run['meta'][k]:>4}")
 
-    print("\n2. Cache size llama.cpp allocated, in MiB" + (" (should be identical)" if same_model else ""))
+    print()
+    say("2. Cache size llama.cpp allocated, in MiB" + (". Same model, so these should be identical." if same_model
+        else ""))
     print(f"   {'Context':>8}  {'Cache':<6}{'reference':>11}{'yours':>11}{'KiB/token':>11}")
     differ = 0
     for a, b in zip(ref["rows"], run["rows"]):
         same = a["total_mib"] == b["total_mib"]
         differ += not same
         print(f"   {b['ctx']:>8,}  {b['type']:<6}{a['total_mib']:>11,.2f}{b['total_mib']:>11,.2f}"
-              f"{b['kib_per_token']:>11}   {'same' if same else 'different'}")
+              f"{b['kib_per_token']:>11}   {'same' if same else 'DIFF'}")
 
     print("\n3. The pattern, checked on your run:")
     checks = pattern_checks(run["rows"])
     for text, ok in checks:
-        print(f"   {'yes' if ok else 'NO '}  {text}")
+        say(f"{'yes' if ok else 'NO '}  {text}", indent="   ")
 
     print()
     if all(ok for _, ok in checks) and (differ == 0 or not same_model):
         print("Your run reproduces K1." + (" Every size matches the reference." if same_model else ""))
     else:
-        print("Something differs from what K1 expects. Look at results/k1-server.log for the llama_kv_cache line.")
+        say("Something differs from what K1 expects. Look at results/k1-server.log for the llama_kv_cache line.")
 
 
 if __name__ == "__main__":
