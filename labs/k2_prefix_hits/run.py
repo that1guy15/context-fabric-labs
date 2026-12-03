@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from common.llama import refresh_latest, RESULTS, Server, context_tokens, resolve_model, save  # noqa: E402
+from common.llama import refresh_latest, RESULTS, Server, context_tokens, resolve_model, save, slug  # noqa: E402
 
 TAG = sys.argv[1] if len(sys.argv) > 1 else "qwen3:8b"
 PREFIX_TOKENS = int(sys.argv[2]) if len(sys.argv) > 2 else 8000
@@ -37,7 +37,7 @@ def main():
             rows.append({"case": name, "from_cache": t["cache_n"], "recomputed": t["prompt_n"],
                          "prompt_ms": round(t["prompt_ms"], 1)})
             print(f"{name:<34} from cache {t['cache_n']:>6} | recomputed {t['prompt_n']:>6} | {t['prompt_ms']:>9.1f} ms")
-    out = save(f"k2-prefix-hits-{TAG.replace(':', '-')}", {"model": TAG, "prefix_tokens": len(tokens), "rows": rows})
+    out = save(f"k2-prefix-hits-{slug(TAG)}", {"model": TAG, "prefix_tokens": len(tokens), "rows": rows})
     md = ["| Case | Tokens from cache | Tokens recomputed | Prompt time (ms) |", "|---|---|---|---|"]
     md += [f"| {r['case']} | {r['from_cache']:,} | {r['recomputed']:,} | {r['prompt_ms']:,.1f} |" for r in rows]
     out.with_suffix(".md").write_text(f"# K2: prefix-cache hits, {TAG}, {len(tokens):,}-token shared context\n\n"

@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from common.llama import refresh_latest, BYTES_PER_VALUE, RESULTS, Server, kv_report, model_meta, resolve_model, save  # noqa: E402
+from common.llama import refresh_latest, BYTES_PER_VALUE, RESULTS, Server, kv_report, model_meta, resolve_model, save, slug  # noqa: E402
 
 TAG = sys.argv[1] if len(sys.argv) > 1 else "qwen3:8b"
 CONTEXTS = [4096, 16384, 32768]
@@ -35,7 +35,7 @@ def main():
                          "match": abs(kv["total_mib"] - expected_mib) < 0.01 * expected_mib})
             print(f"ctx={ctx:>6} {t:>5}: llama.cpp {kv['total_mib']:>9.2f} MiB | arithmetic {expected_mib:>9.2f} MiB "
                   f"| {rows[-1]['kib_per_token']} KiB/token | {'match' if rows[-1]['match'] else 'DIFFERENT'}")
-    out = save(f"k1-kv-size-{TAG.replace(':', '-')}", {"model": TAG, "gguf": model.name, "meta": meta, "rows": rows})
+    out = save(f"k1-kv-size-{slug(TAG)}", {"model": TAG, "gguf": model.name, "meta": meta, "rows": rows})
     md = ["| Context | Cache type | llama.cpp allocated (MiB) | Arithmetic (MiB) | KiB per token |",
           "|---|---|---|---|---|"]
     md += [f"| {r['ctx']:,} | {r['type']} | {r['total_mib']:,.2f} | {r['expected_mib']:,.2f} | {r['kib_per_token']} |"
