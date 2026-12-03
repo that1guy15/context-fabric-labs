@@ -19,9 +19,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from common.llama import LAB, RESULTS, newest_run  # noqa: E402
 
-def say(text: str, indent: str = "") -> None:
-    """Print a sentence wrapped to 78 columns."""
-    print(textwrap.fill(text, 78, initial_indent=indent, subsequent_indent=indent + "   "))
+def say(text: str, first: str = "", rest: str = "   ") -> None:
+    """Print a sentence wrapped to 78 columns, with `rest` indenting the lines after the first."""
+    print(textwrap.fill(text, 78, initial_indent=first, subsequent_indent=rest))
 
 
 REFERENCE = RESULTS / "k2-prefix-hits-qwen3-8b-2026-12-02T1013.json"
@@ -48,8 +48,9 @@ def main():
     if mine is None:
         sys.exit("There's no K2 run of your own in results/ yet. Run `make k2` first.")
     ref, run = json.loads(REFERENCE.read_text()), json.loads(mine.read_text())
-    print(f"Reference: {REFERENCE.relative_to(LAB)}  ({ref['model']}, Apple M4 Max)")
-    print(f"Your run:  {mine.relative_to(LAB) if mine.is_relative_to(LAB) else mine}  ({run['model']})\n")
+    print("Comparing two runs in results/:")
+    print(f"  reference  {REFERENCE.name}  ({ref['model']}, M4 Max)")
+    print(f"  yours      {mine.name if mine.parent == RESULTS else mine}  ({run['model']})\n")
 
     same_setup = (run["model"], run["prefix_tokens"]) == (ref["model"], ref["prefix_tokens"])
     if same_setup:
@@ -76,7 +77,7 @@ def main():
     print("\n3. The pattern, checked on your run:")
     checks = pattern_checks(run["rows"])
     for text, ok in checks:
-        say(f"{'yes' if ok else 'NO '}  {text}", indent="   ")
+        say(f"{'yes' if ok else 'NO '}  {text}", first="   ", rest="        ")
 
     print()
     if all(ok for _, ok in checks) and (differ == 0 or not same_setup):
