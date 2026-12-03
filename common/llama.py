@@ -59,9 +59,16 @@ class Server:
                  extra: list[str] | None = None, log: Path | None = None):
         self.port, self.log = port, log or RESULTS / f"server-{port}.log"
         self.log.parent.mkdir(parents=True, exist_ok=True)
-        self.args = ["llama-server", "-m", str(model), "-c", str(ctx), "-ngl", "99", "-np", "1",
-                     "--host", "127.0.0.1", "--port", str(port), "-fa", "on", "-lv", "4",  # -lv 4 logs KV sizes
-                     "--cache-type-k", cache_k, "--cache-type-v", cache_v, *(extra or [])]
+        self.args = ["llama-server",
+                     "-m", str(model),                 # the GGUF model file
+                     "-c", str(ctx),                   # context window in tokens; the KV cache is sized for it
+                     "-ngl", "99",                     # put every layer on the GPU
+                     "-np", "1",                       # one slot, so every request shares one cache
+                     "--host", "127.0.0.1", "--port", str(port),  # local only
+                     "-fa", "on",                      # flash attention
+                     "-lv", "4",                       # verbose log: it includes the KV cache size line K1 reads
+                     "--cache-type-k", cache_k, "--cache-type-v", cache_v,  # cache precision for K and V
+                     *(extra or [])]
         self.proc = None
 
     def __enter__(self):
@@ -93,6 +100,7 @@ class Server:
         return self.log.read_text(errors="replace")
 
     def post(self, path: str, body: dict, timeout: float = 900) -> dict:
+        """One request to llama-server's HTTP API, such as /completion; returns its JSON reply."""
         req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -138,13 +146,19 @@ def save(name: str, payload: dict) -> Path:
     return path
 
 
+def newest_run(pattern: str, exclude: Path) -> Path | None:
+    """Your most recent results file for a lab, leaving out the reference run that ships with the repo."""
+    runs = [p for p in RESULTS.glob(pattern) if p != exclude]
+    return max(runs, key=lambda p: p.stat().st_mtime) if runs else None
+
+
 def refresh_latest() -> Path:
-    """results/LATEST.md: the newest summary from each lab, which the dashboard's Learn page shows."""
+    """results/LATEST.md: the newest summary from each lab, on one page."""
     newest = {}
     for md in sorted(RESULTS.glob("k*-*.md")):
         newest[md.name.split("-")[0]] = md  # sorted by name, so the last one per lab is the newest run
     parts = ["# Lab results\n",
-             "Each section is the latest run of one lab in `lab/labs/`. Re-run a lab and this page updates.\n"]
+             "Each section is the latest run of one lab in `labs/`. Re-run a lab and this page updates.\n"]
     for lab in sorted(newest):
         parts.append(newest[lab].read_text().replace("# ", "## ", 1) + f"\n*From `{newest[lab].name}`.*\n")
     out = RESULTS / "LATEST.md"

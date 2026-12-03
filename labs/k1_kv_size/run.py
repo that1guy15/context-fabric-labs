@@ -1,40 +1,60 @@
 """K1: how big is the KV cache, really? Check the arithmetic against what llama.cpp allocates.
 
-For each context length and cache precision, start llama-server, read the KV cache size it reports, and
-compare it with 2 (K and V) x layers x KV heads x head size x bytes per value x tokens.
+For every token in its context window, a model keeps a key vector and a value vector at every layer. That's the KV
+cache. Its size follows from the model's shape:
 
-Why it matters: the KV cache is the model's working state, and its size per token decides how much fits in memory
-and what it costs to store or move. It is derived from the model's shape, so you can predict it.
+  bytes = 2 (K and V) × layers × KV heads × head size × bytes per value × tokens
+
+For each context length and cache precision below, the lab starts llama-server, reads the KV cache size from the
+server's own log, and compares it with that arithmetic.
+
+Why it matters: the KV cache decides how many users and how much context fit in GPU memory, and what it costs to
+store or move a cache. If the arithmetic matches, you can predict it for any model before you buy hardware.
+
 Usage: python3 labs/k1_kv_size/run.py [ollama_tag_or_gguf_path]    (default qwen3:8b)
+Then:  python3 labs/k1_kv_size/compare.py   (or `make k1-compare`) checks your run against the reference run.
 """
 
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from common.llama import refresh_latest, BYTES_PER_VALUE, RESULTS, Server, kv_report, model_meta, resolve_model, save, slug  # noqa: E402
+from common.llama import LAB, refresh_latest, BYTES_PER_VALUE, RESULTS, Server, kv_report, model_meta, resolve_model, save, slug  # noqa: E402
 
 TAG = sys.argv[1] if len(sys.argv) > 1 else "qwen3:8b"
-CONTEXTS = [4096, 16384, 32768]
-TYPES = ["f16", "q8_0", "q4_0"]
+CONTEXTS = [4096, 16384, 32768]  # context window sizes, in tokens
+TYPES = ["f16", "q8_0", "q4_0"]  # cache precision: 16-bit floats, then two of ggml's quantized formats
+TOLERANCE = 0.01  # "match" means llama.cpp's figure is within 1% of the arithmetic
 
 
 def main():
     model = resolve_model(TAG)
+    print(f"K1: KV cache size against the arithmetic, model {TAG}")
+    print(f"{len(CONTEXTS) * len(TYPES)} runs: each starts llama-server, which loads the model, reserves the cache "
+          "and logs its size.\n")
     rows, meta = [], None
     for ctx in CONTEXTS:
         for t in TYPES:
+            # Start the server with this window and cache type, then stop it: the KV cache is reserved, and its
+            # size logged, at startup. No prompt is sent.
             with Server(model, ctx, t, t, log=RESULTS / "k1-server.log") as srv:
                 log = srv.text()
-            meta = meta or model_meta(log)
-            kv = kv_report(log)
-            values_per_token = 2 * meta["n_layer"] * meta["n_head_kv"] * meta["head_dim"]
+            if meta is None:
+                meta = model_meta(log)  # the model's shape, as llama.cpp printed it while loading
+                values_per_token = 2 * meta["n_layer"] * meta["n_head_kv"] * meta["head_dim"]
+                print(f"Model shape from llama.cpp's log: {meta['n_layer']} layers, {meta['n_head_kv']} KV heads, "
+                      f"head size {meta['head_dim']}.")
+                print(f"So every token stores 2 × {meta['n_layer']} × {meta['n_head_kv']} × {meta['head_dim']} = "
+                      f"{values_per_token:,} values.\n")
+            kv = kv_report(log)  # what llama.cpp says it allocated
             expected_mib = values_per_token * BYTES_PER_VALUE[t] * kv["cells"] / 2**20
             rows.append({"ctx": ctx, "type": t, **kv, "expected_mib": round(expected_mib, 2),
                          "kib_per_token": round(kv["total_mib"] * 1024 / kv["cells"], 2),
-                         "match": abs(kv["total_mib"] - expected_mib) < 0.01 * expected_mib})
-            print(f"ctx={ctx:>6} {t:>5}: llama.cpp {kv['total_mib']:>9.2f} MiB | arithmetic {expected_mib:>9.2f} MiB "
-                  f"| {rows[-1]['kib_per_token']} KiB/token | {'match' if rows[-1]['match'] else 'DIFFERENT'}")
+                         "match": abs(kv["total_mib"] - expected_mib) < TOLERANCE * expected_mib})
+            print(f"context {ctx:>6,}, {t:>4} cache: llama.cpp allocated {kv['total_mib']:>9,.2f} MiB | "
+                  f"arithmetic {expected_mib:>9,.2f} MiB | {rows[-1]['kib_per_token']:>5} KiB per token | "
+                  f"{'match' if rows[-1]['match'] else 'DIFFERENT'}")
+
     out = save(f"k1-kv-size-{slug(TAG)}", {"model": TAG, "gguf": model.name, "meta": meta, "rows": rows})
     md = ["| Context | Cache type | llama.cpp allocated (MiB) | Arithmetic (MiB) | KiB per token |",
           "|---|---|---|---|---|"]
@@ -44,7 +64,10 @@ def main():
         f"# K1: KV cache size, {TAG}\n\nModel as llama.cpp loaded it: {meta['n_layer']} layers, {meta['n_head_kv']} KV "
         f"heads, head size {meta['head_dim']}. Arithmetic: 2 × layers × KV heads × head size × bytes per value × "
         f"tokens.\n\n" + "\n".join(md) + "\n")
-    print(f"\nSaved {out} and {out.with_suffix('.md')}; updated {refresh_latest()}")
+    latest = refresh_latest()
+    print(f"\nSaved {out.relative_to(LAB)} and {out.with_suffix('.md').relative_to(LAB)}; "
+          f"updated {latest.relative_to(LAB)}")
+    print("Next: `make k1-compare` checks your run against the reference run.")
 
 
 if __name__ == "__main__":

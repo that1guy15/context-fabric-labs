@@ -20,21 +20,24 @@ numbers are labelled as computed.
 
 ```bash
 make k1                          # KV cache size vs the arithmetic (default qwen3:8b)
+make k1-compare                  # check your K1 run against the reference run in results/
 make k2                          # prefix-cache hits and misses
+make k2-compare                  # check your K2 run against the reference run in results/
 make k3                          # store vs recompute (qwen3:8b and qwen3:32b)
 make k1 MODEL=qwen3:32b          # any Ollama tag
 make k2 MODEL=~/models/my.gguf   # or any GGUF file
 ```
 
 Results land in `results/` as JSON plus a markdown table, and `results/LATEST.md` collects the newest run of each
-lab.
+lab. The repo ships one reference run of each lab in `results/` (Apple M4 Max), and the `-compare` targets check
+your run against it: what should match exactly, what depends on your hardware, and whether the lab's pattern holds.
 
 ## Labs
 
 | Lab | Question | Reference result (Apple M4 Max, Qwen3) |
 |---|---|---|
 | K1 `labs/k1_kv_size` | Does the KV-cache size arithmetic match what the engine allocates, across context lengths and cache precisions? | Exact match for Qwen3-8B: 144 KiB per token at f16, 76.5 at q8_0, 40.5 at q4_0 |
-| K2 `labs/k2_prefix_hits` | When does a prefix-cache hit happen, and what does one changed word cost? | One word changed at the start recomputed all 8,013 tokens of an 8,000-token context; a new question at the end recomputed 6 |
+| K2 `labs/k2_prefix_hits` | When does a prefix-cache hit happen, and what does one word cost? | One word added at the start recomputed all 8,013 tokens of an 8,000-token context; a new question at the end recomputed 6 |
 | K3 `labs/k3_store_vs_recompute` | Above what link speed does fetching a saved KV cache beat recomputing it? | 0.22–0.79 Gbit/s (computed): lower for the bigger model and for longer prompts |
 
 The shared context every K2 and K3 request carries is `data/team-context.md`, a fictional platform team's

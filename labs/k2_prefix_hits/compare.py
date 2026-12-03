@@ -1,0 +1,83 @@
+"""Check your K2 run against the reference run that ships in results/.
+
+The reference is the run the walk-through describes: qwen3:8b on an Apple M4 Max, 2 Dec 2026.
+
+- Token counts depend only on the model file, the shared context and llama.cpp, not on your hardware. With qwen3:8b
+  and the default 8,000-token context they should be identical to the reference.
+- Prompt times depend on your hardware and on what else is running, so expect different numbers.
+- The pattern should hold on any model: hits reuse almost everything and take milliseconds, a change at the start
+  reuses nothing, and a change in the middle reuses only the part before it.
+
+Usage: python3 labs/k2_prefix_hits/compare.py [your_results.json]   (default: your newest K2 run)
+"""
+
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from common.llama import LAB, RESULTS, newest_run  # noqa: E402
+
+REFERENCE = RESULTS / "k2-prefix-hits-qwen3-8b-2026-12-02T1013.json"
+
+
+def pattern_checks(rows: list[dict]) -> list[tuple[str, bool]]:
+    """What K2 shows, checked on one run. These hold on any model, so they work when the token counts can't match."""
+    cold, repeat, new_question, start, middle = rows
+    total = cold["from_cache"] + cold["recomputed"]
+    return [
+        ("The identical repeat reused the whole prompt except the last token", repeat["recomputed"] <= 1),
+        ("A new question at the end recomputed only the question", new_question["recomputed"] < 0.01 * total),
+        ("A word added at the start reused nothing", start["from_cache"] == 0),
+        # The changed word sits halfway through the context, so the reusable part is about the first half.
+        ("A word changed in the middle reused about the first half, the part before the change",
+         0.4 * total < middle["from_cache"] < 0.6 * total),
+        ("Both hits were at least 10 times faster than the cold run",
+         max(repeat["prompt_ms"], new_question["prompt_ms"]) * 10 < cold["prompt_ms"]),
+    ]
+
+
+def main():
+    mine = Path(sys.argv[1]) if len(sys.argv) > 1 else newest_run("k2-prefix-hits-*.json", exclude=REFERENCE)
+    if mine is None:
+        sys.exit("There's no K2 run of your own in results/ yet. Run `make k2` first.")
+    ref, run = json.loads(REFERENCE.read_text()), json.loads(mine.read_text())
+    print(f"Reference: {REFERENCE.relative_to(LAB)}  ({ref['model']}, Apple M4 Max)")
+    print(f"Your run:  {mine.relative_to(LAB) if mine.is_relative_to(LAB) else mine}  ({run['model']})\n")
+
+    same_setup = (run["model"], run["prefix_tokens"]) == (ref["model"], ref["prefix_tokens"])
+    if same_setup:
+        print("1. Token counts. Same model and context as the reference, so these should be identical.")
+    else:
+        print(f"1. Token counts. Your run used {run['model']} with {run['prefix_tokens']:,} context tokens and the "
+              f"reference used {ref['model']} with {ref['prefix_tokens']:,}, so these won't match. Check the "
+              "pattern in part 3 instead.")
+    print(f"   {'Case':<34}{'from cache':>21}{'recomputed':>21}")
+    print(f"   {'':<34}{'reference':>11}{'yours':>10}{'reference':>11}{'yours':>10}")
+    differ = 0
+    for a, b in zip(ref["rows"], run["rows"]):
+        same = (a["from_cache"], a["recomputed"]) == (b["from_cache"], b["recomputed"])
+        differ += not same
+        print(f"   {b['case']:<34}{a['from_cache']:>11,}{b['from_cache']:>10,}{a['recomputed']:>11,}"
+              f"{b['recomputed']:>10,}   {'same' if same else 'different'}")
+
+    print("\n2. Prompt time in milliseconds. This depends on your hardware, so expect different numbers.")
+    print(f"   {'Case':<34}{'reference':>11}{'yours':>10}")
+    for a, b in zip(ref["rows"], run["rows"]):
+        print(f"   {b['case']:<34}{a['prompt_ms']:>11,.1f}{b['prompt_ms']:>10,.1f}")
+
+    print("\n3. The pattern, checked on your run:")
+    checks = pattern_checks(run["rows"])
+    for text, ok in checks:
+        print(f"   {'yes' if ok else 'NO '}  {text}")
+
+    print()
+    if all(ok for _, ok in checks) and (differ == 0 or not same_setup):
+        print("Your run reproduces K2." + (" Every token count matches the reference." if same_setup else ""))
+    else:
+        print("Something differs from what K2 expects. Check that no other program was using the GPU, then look at "
+              "results/k2-server.log for warnings.")
+
+
+if __name__ == "__main__":
+    main()
