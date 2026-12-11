@@ -1,6 +1,6 @@
 # Context Fabric Labs
 
-Hands-on labs for [The Context Fabric](https://abstractryan.substack.com), a series for infrastructure teams about
+Hands-on labs for [The Context Fabric](https://thecontextfabric.substack.com), a series for infrastructure teams about
 AI context as infrastructure: what goes into a model's context, what caching does, and how to run, share and
 secure it across a company.
 
@@ -60,7 +60,7 @@ conventions file. It stands in for the context file an infrastructure team hands
 ## Walk-throughs
 
 The code here is free and open. Step-by-step walk-throughs of each lab are for paid subscribers of
-[The Context Fabric](https://abstractryan.substack.com). They cover the full measurements, what the numbers mean,
+[The Context Fabric](https://thecontextfabric.substack.com). They cover the full measurements, what the numbers mean,
 and how to adapt each lab to your own environment.
 
 ## License
