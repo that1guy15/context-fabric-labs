@@ -1,5 +1,6 @@
 __pycache__/
 *.pyc
 results/kvslots/
+results/m5-repo/
 results/*.log
 results/server-*.log

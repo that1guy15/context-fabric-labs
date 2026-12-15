@@ -1,0 +1,6 @@
+{"id": "m1", "text": "checkout-api runs on Python 3.12.", "author": "dana", "session": "s-1101", "source": "user", "at": "2026-12-01T09:12:00Z"}
+{"id": "m2", "text": "Prod deploys for checkout-api are approved by the service owner, @dana.", "author": "dana", "session": "s-1101", "source": "user", "at": "2026-12-01T09:14:00Z"}
+{"id": "m3", "text": "The Parcelly client retries twice with exponential backoff.", "author": "lee", "session": "s-1107", "source": "user", "at": "2026-12-02T15:40:00Z"}
+{"id": "m4", "text": "Run tests with make test; CI runs the same target.", "author": "lee", "session": "s-1107", "source": "user", "at": "2026-12-02T15:41:00Z"}
+{"id": "m5", "text": "Feature flags live in config/flags.yaml.", "author": "priya", "session": "s-1113", "source": "user", "at": "2026-12-03T11:05:00Z"}
+{"id": "m6", "text": "Staging deploys from main on every merge.", "author": "priya", "session": "s-1113", "source": "user", "at": "2026-12-03T11:06:00Z"}

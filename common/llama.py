@@ -160,7 +160,7 @@ def newest_run(pattern: str, exclude: Path) -> Path | None:
 def refresh_latest() -> Path:
     """results/LATEST.md: the newest summary from each lab, on one page."""
     newest = {}
-    for md in sorted(RESULTS.glob("k*-*.md")):
+    for md in sorted(RESULTS.glob("[km][0-9]-*.md")):
         newest[md.name.split("-")[0]] = md  # sorted by name, so the last one per lab is the newest run
     parts = ["# Lab results\n",
              "Each section is the latest run of one lab in `labs/`. Re-run a lab and this page updates.\n"]
