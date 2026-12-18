@@ -4,3 +4,5 @@ results/kvslots/
 results/m5-repo/
 results/*.log
 results/server-*.log
+labs/m5_poisoning/checkout-api/
+labs/m5_poisoning/team-memory/

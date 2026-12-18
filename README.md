@@ -13,7 +13,9 @@ numbers are labelled as computed.
 - macOS or Linux, and Python 3.10 or newer. The labs use only the standard library.
 - [llama.cpp](https://github.com/ggml-org/llama.cpp), with `llama-server` on your PATH. On a Mac:
   `brew install llama.cpp`.
-- git, for M5: it builds its controlled repo as a git repository.
+- git, jq and perl, for M5, which you do by hand. Recent macOS includes all three (checked on macOS 26:
+  `/usr/bin/jq`); if yours lacks jq, `brew install jq`. On Ubuntu, `sudo apt install jq`. Start M5 from
+  `labs/m5_poisoning` with `./m5 setup`, and follow the steps in its README.
 - A model in GGUF format. Either pass an [Ollama](https://ollama.com) tag such as `qwen3:8b` (the labs reuse the
   file Ollama already downloaded) or pass the path to any `.gguf` file.
 

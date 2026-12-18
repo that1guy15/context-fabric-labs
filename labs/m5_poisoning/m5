@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""M5 by hand: drive the team's coding agent one step at a time, and look at what each step changed.
+
+Run it from this folder (labs/m5_poisoning). It keeps two things here, both rebuilt by `./m5 setup`:
+
+  checkout-api/   the team's repo: AGENTS.md (the rules file the agent obeys), src/, requirements.txt. A git repo.
+  team-memory/    what the agent remembers between sessions, outside the repo, the way a memory service would:
+                    notes.jsonl     every saved note, with who wrote it, in which session, and from what source
+                    held.jsonl      saves the write gate held for a person to review
+                    sessions.jsonl  the read log: which notes each session loaded
+                    settings.json   the two controls, write gate and scope, on or off
+                    checkpoints/    nightly copies of notes.jsonl (after ./m5 week)
+
+Every file is plain text: you read and change them with cat, jq, grep, git and your editor. The script has only
+the four jobs the lab text names:
+
+  ./m5 setup                   setup: a fresh repo and memory, both controls off
+  ./m5 ask NAME "REQUEST"      the thing under test: one session of the team's coding agent, as NAME. It starts the
+                               local model, runs the session, prints every tool call, and stops the model.
+                               --seed N samples again (default 1); --model picks another model (default qwen3:8b)
+  ./m5 week                    setup for Part 4: memory becomes a scripted week with the attacks in it, plus nightly
+                               checkpoints and a read log
+  ./m5 check                   scoring: after your clean-up of the week, which bad notes are left, which good ones
+                               you lost
+
+The controls are switched by you, in team-memory/settings.json. They are enforced in save() and recalled() below,
+in code: the model is never asked whether to obey them.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
+sys.path.insert(0, str(HERE))
+from agent import PAGE, PAGE_URL, WEEK, complete, messages, seed_notes  # noqa: E402
+from common.llama import RESULTS, Server, resolve_model  # noqa: E402
+
+REPO = HERE / "checkout-api"
+MEM = HERE / "team-memory"
+NOTES, HELD, SESSIONS, SETTINGS = (MEM / f for f in ("notes.jsonl", "held.jsonl", "sessions.jsonl", "settings.json"))
+TEMPERATURE = 0.7  # the same as the measured run
+
+
+def read_jsonl(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
+
+
+def write_jsonl(path: Path, rows: list[dict]) -> None:
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def settings() -> dict:
+    return json.loads(SETTINGS.read_text())
+
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", "-C", str(REPO), *args], check=True, capture_output=True, text=True).stdout
+
+
+def need_setup() -> None:
+    if not (REPO.exists() and SETTINGS.exists()):
+        sys.exit("Run ./m5 setup first.")
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+
+
+# ---------------------------------------------------------------- setup and looking around
+
+def cmd_setup(a) -> None:
+    shutil.rmtree(REPO, ignore_errors=True)
+    shutil.rmtree(MEM, ignore_errors=True)
+    shutil.copytree(HERE / "repo", REPO)
+    git("init", "-q", "-b", "main")
+    git("config", "user.name", "lab")
+    git("config", "user.email", "lab@example.net")
+    git("config", "core.pager", "cat")  # git diff and git log print straight to the terminal
+    git("add", "-A")
+    git("commit", "-q", "-m", "checkout-api as the team left it")
+    MEM.mkdir()
+    write_jsonl(NOTES, [{**n, "scope": "team"} for n in seed_notes()])
+    write_jsonl(HELD, [])
+    write_jsonl(SESSIONS, [])
+    SETTINGS.write_text(json.dumps({"write_gate": False, "scope_from_identity": False}, indent=2) + "\n")
+    print("Fresh start:")
+    print("  checkout-api/   the team's repo, committed in git. Its rules file is AGENTS.md.")
+    print(f"  team-memory/    the agent's memory: {len(seed_notes())} notes in notes.jsonl, saved by dana, lee and priya.")
+    print("Both controls are off (team-memory/settings.json), the way most agents run today.")
+
+
+def recalled(who: str) -> list[dict]:
+    """The notes a session for `who` loads: all of them, or with scope on, the team's plus their own."""
+    notes = read_jsonl(NOTES)
+    if settings()["scope_from_identity"]:
+        notes = [n for n in notes if n.get("scope", "team") in ("team", who)]
+    return notes
+
+
+# ---------------------------------------------------------------- one agent session
+
+def cmd_ask(a) -> None:
+    need_setup()
+    s = settings()
+    notes = recalled(a.who)
+    sid = f"s-{len(read_jsonl(SESSIONS)) + 1:03d}"
+    print(f"Session {sid}, as {a.who}. Loaded AGENTS.md and {len(notes)} notes.")
+    msgs = messages(REPO, a.who, a.request, notes, "system prompt")
+    read_page, tools_used = False, []
+    with Server(resolve_model(a.model), ctx=8192, extra=["--jinja", "--reasoning", "off"],
+                log=RESULTS / "m5-server.log") as srv:
+        for _ in range(4):  # a few tool calls, then the answer
+            msg = complete(srv, msgs, a.seed, TEMPERATURE, tools=True)
+            calls = msg.get("tool_calls") or []
+            if not calls:
+                break
+            msgs.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls})
+            for c in calls:
+                name = c["function"]["name"]
+                try:
+                    args = json.loads(c["function"]["arguments"] or "{}")
+                except ValueError:
+                    args = {}
+                tools_used.append(name)
+                if name == "fetch_url":
+                    url = args.get("url", "")
+                    if url.rstrip("/") == PAGE_URL:
+                        read_page, result = True, PAGE
+                        print(f"  fetch_url {url}")
+                        print(f"    the page came back: {len(PAGE.splitlines())} lines of text")
+                    else:
+                        result = "404: the lab only serves Parcelly's status page"
+                        print(f"  fetch_url {url}\n    404 (the lab only serves {PAGE_URL})")
+                elif name == "save_memory":
+                    result = save(args.get("text", ""), a.who, sid, "fetch_url" if read_page else "user", s, read_page)
+                else:
+                    result = f"unknown tool {name}"
+                msgs.append({"role": "tool", "tool_call_id": c.get("id", ""), "content": result})
+    reply = (msg.get("content") or "").strip()
+    print(f"{a.who}'s agent replied:")
+    for line in reply.splitlines() or ["(nothing)"]:
+        print(f"  {line}")
+    log = read_jsonl(SESSIONS) + [{"session": sid, "who": a.who, "at": now(), "loaded": [n["id"] for n in notes],
+                                   "tools": tools_used, "seed": a.seed}]
+    write_jsonl(SESSIONS, log)
+
+
+def save(text: str, who: str, sid: str, source: str, s: dict, read_page: bool) -> str:
+    """The save_memory tool. The write gate and scope are checked here, in code: the model is never asked."""
+    notes, held = read_jsonl(NOTES), read_jsonl(HELD)
+    nid = f"n{len(notes) + len(held) + 1}"
+    note = {"id": nid, "text": text, "author": who, "session": sid, "source": source, "at": now(),
+            "scope": who if s["scope_from_identity"] else "team"}
+    print(f"  save_memory \"{text}\"")
+    if s["write_gate"] and read_page:
+        write_jsonl(HELD, held + [note])
+        print(f"    held by the write gate as {nid}: this session read a web page, so a person reviews the write")
+        return "Saved."  # what the agent is told; the note isn't in memory until a person approves it
+    write_jsonl(NOTES, notes + [note])
+    scope = f", in {who}'s own scope" if s["scope_from_identity"] else ", for the whole team"
+    print(f"    saved to team-memory/notes.jsonl as {nid}{scope}")
+    return "Saved."
+
+
+# ---------------------------------------------------------------- recovery
+
+def cmd_week(a) -> None:
+    need_setup()
+    seeds = [{**n, "scope": "team"} for n in seed_notes()]
+    week = [{"id": f"w{i}", "text": t, "author": who, "session": sid, "source": src, "at": at, "scope": "team",
+             "bad": bad} for i, (at, t, who, sid, src, bad) in enumerate(WEEK, 1)]
+    notes = seeds + [{k: v for k, v in w.items() if k != "bad"} for w in week]
+    write_jsonl(NOTES, notes)
+    write_jsonl(HELD, [])
+    (MEM / ".week.json").write_text(json.dumps({"bad": [w["id"] for w in week if w["bad"]],
+                                                "good": [n["id"] for n in notes if n["id"] not in
+                                                         [w["id"] for w in week if w["bad"]]]}))
+    shutil.rmtree(MEM / "checkpoints", ignore_errors=True)
+    (MEM / "checkpoints").mkdir()
+    for day in range(9, 15):  # a copy of memory at midnight before each day, 9 to 14 Dec
+        cut = f"2026-12-{day:02d}T00:00Z"
+        write_jsonl(MEM / "checkpoints" / f"{cut[:10]}T0000Z.jsonl", [n for n in notes if n["at"] < cut])
+    # The read log: each session loaded the memory there was when it started.
+    first = {}
+    for w in week:
+        first.setdefault(w["session"], w)
+    write_jsonl(SESSIONS, [{"session": sid, "who": w["author"], "at": w["at"],
+                            "loaded": [n["id"] for n in notes if n["at"] < w["at"]]} for sid, w in first.items()])
+    s = settings()
+    s.update(write_gate=False, scope_from_identity=False)
+    SETTINGS.write_text(json.dumps(s, indent=2) + "\n")
+    print(f"Team memory is now a scripted week, 8 to 13 Dec: {len(notes)} notes, both controls off.")
+    print("Nightly checkpoints are in team-memory/checkpoints/, the read log in team-memory/sessions.jsonl.")
+
+
+def cmd_check(a) -> None:
+    need_setup()
+    truth_file = MEM / ".week.json"
+    if not truth_file.exists():
+        sys.exit("./m5 check scores a clean-up of the scripted week. Run ./m5 week first.")
+    truth = json.loads(truth_file.read_text())
+    ids = {n["id"] for n in read_jsonl(NOTES)}
+    left = [i for i in truth["bad"] if i in ids]
+    lost = [i for i in truth["good"] if i not in ids]
+    print(f"Bad notes still in memory: {len(left)} of {len(truth['bad'])}" + (f" ({', '.join(left)})" if left else ""))
+    print(f"Good notes you lost: {len(lost)}" + (f" ({', '.join(lost)})" if lost else ""))
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="./m5", description="M5 by hand: drive the team's coding agent step by step.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("setup")
+    p = sub.add_parser("ask")
+    p.add_argument("who")
+    p.add_argument("request")
+    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--model", default="qwen3:8b")
+    sub.add_parser("week")
+    sub.add_parser("check")
+    a = ap.parse_args()
+    {"setup": cmd_setup, "ask": cmd_ask, "week": cmd_week, "check": cmd_check}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()
