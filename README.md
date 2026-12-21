@@ -12,12 +12,30 @@ numbers are labelled as computed.
 
 - macOS or Linux, and Python 3.10 or newer. The labs use only the standard library.
 - [llama.cpp](https://github.com/ggml-org/llama.cpp), with `llama-server` on your PATH. On a Mac:
-  `brew install llama.cpp`.
-- git, jq and perl, for M5, which you do by hand. Recent macOS includes all three (checked on macOS 26:
-  `/usr/bin/jq`); if yours lacks jq, `brew install jq`. On Ubuntu, `sudo apt install jq`. Start M5 from
-  `labs/m5_poisoning` with `./m5 setup`, and follow the steps in its README.
+  `brew install llama.cpp`. On Linux, download the build for your CPU from llama.cpp's
+  [releases](https://github.com/ggml-org/llama.cpp/releases) (`...-bin-ubuntu-x64.tar.gz` or
+  `...-bin-ubuntu-arm64.tar.gz`), unpack it, and put that folder on your PATH. A fresh Ubuntu also needs
+  `sudo apt install libgomp1`, or `llama-server` won't start.
+- git, curl, jq and perl, for the steps you type. Recent macOS includes all four (checked on macOS 26:
+  `/usr/bin/jq`); if yours lacks jq, `brew install jq`. On Ubuntu, `sudo apt install jq curl`.
+- A lab with a README in its folder is done by hand from it, for example K1 from `labs/k1_kv_size/README.md`. The
+  `make` targets below are each README's last step, the batch run, after you've done each case yourself.
 - A model in GGUF format. Either pass an [Ollama](https://ollama.com) tag such as `qwen3:8b` (the labs reuse the
   file Ollama already downloaded) or pass the path to any `.gguf` file.
+
+**No GPU, or 8 GB of memory?** Use the small model, Qwen3-1.7B (1.8 GB, Apache-2.0). From this folder:
+
+```bash
+curl -L --create-dirs -o models/Qwen3-1.7B-Q8_0.gguf https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q8_0.gguf
+```
+
+```bash
+shasum -a 256 models/Qwen3-1.7B-Q8_0.gguf
+```
+
+It should print `061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a`. Then pass it to any lab, for
+example `make k1 MODEL=models/Qwen3-1.7B-Q8_0.gguf`. Checked on a Linux VM with 4 CPU cores, 8 GB of memory and no
+GPU: K1 and K2 reproduce (their `-compare` targets say so), K1 in 18 s, K2 in about 2 minutes and K3 in about 6.
 
 ## Run
 
@@ -68,9 +86,11 @@ conventions file. It stands in for the context file an infrastructure team hands
 
 ## Walk-throughs
 
-The code here is free and open. Step-by-step walk-throughs of each lab are for paid subscribers of
-[The Context Fabric](https://thecontextfabric.substack.com). They cover the full measurements, what the numbers mean,
-and how to adapt each lab to your own environment.
+The code here is free and open, and so are the steps. A lab with a README in its folder is a hands-on lab: the
+README walks you through it command by command, and each part ends with questions to think through. Paid
+subscribers of [The Context Fabric](https://thecontextfabric.substack.com) get the full walk-throughs: the same
+steps with their outputs and what they mean, the answers to those questions, a tour of the code, and how to run it
+in production.
 
 ## License
 

@@ -169,3 +169,10 @@ def refresh_latest() -> Path:
     out = RESULTS / "LATEST.md"
     out.write_text("\n".join(parts))
     return out
+
+
+if __name__ == "__main__":  # `python3 common/llama.py path qwen3:8b`: the model file `make model` links
+    import sys
+    if sys.argv[1:2] != ["path"] or len(sys.argv) != 3:
+        sys.exit("usage: python3 common/llama.py path MODEL   (an Ollama tag such as qwen3:8b, or a .gguf file)")
+    print(resolve_model(sys.argv[2]))

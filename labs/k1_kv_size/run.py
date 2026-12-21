@@ -13,8 +13,11 @@ store or move a cache. If the arithmetic matches, you can predict it for any mod
 
 Usage: python3 labs/k1_kv_size/run.py [ollama_tag_or_gguf_path]    (default qwen3:8b)
 Then:  python3 labs/k1_kv_size/compare.py   (or `make k1-compare`) checks your run against the reference run.
+
+It uses port 8090, the port in the lab's hand steps (K2 and K3 use 8091), so stop the server in terminal 2 first.
 """
 
+import socket
 import sys
 from pathlib import Path
 
@@ -25,9 +28,16 @@ TAG = sys.argv[1] if len(sys.argv) > 1 else "qwen3:8b"
 CONTEXTS = [4096, 16384, 32768]  # context window sizes, in tokens
 TYPES = ["f16", "q8_0", "q4_0"]  # cache precision: 16-bit floats, then two of ggml's quantized formats
 TOLERANCE = 0.01  # "match" means llama.cpp's figure is within 1% of the arithmetic
+PORT = 8090  # the port the README's server commands use
 
 
 def main():
+    try:  # a server left running from the hand steps would answer this run's health checks
+        socket.create_connection(("127.0.0.1", PORT), timeout=1).close()
+        sys.exit(f"Port {PORT} is in use. If it's the llama-server from the steps, press Ctrl-C in terminal 2, "
+                 "then run make k1 again.")
+    except OSError:
+        pass  # nothing is listening: the port is free
     model = resolve_model(TAG)
     print(f"K1: KV cache size against the arithmetic, model {TAG}")
     print(f"{len(CONTEXTS) * len(TYPES)} runs. Each starts llama-server and reads the cache size from its log.\n")
@@ -36,7 +46,7 @@ def main():
         for t in TYPES:
             # Start the server with this window and cache type, then stop it: the KV cache is reserved, and its
             # size logged, at startup. No prompt is sent.
-            with Server(model, ctx, t, t, log=RESULTS / "k1-server.log") as srv:
+            with Server(model, ctx, t, t, port=PORT, log=RESULTS / "k1-server.log") as srv:
                 log = srv.text()
             if meta is None:
                 meta = model_meta(log)  # the model's shape, as llama.cpp printed it while loading

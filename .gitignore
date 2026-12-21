@@ -6,3 +6,9 @@ results/*.log
 results/server-*.log
 labs/m5_poisoning/checkout-api/
 labs/m5_poisoning/team-memory/
+models/
+model.gguf
+labs/k*/*.log
+labs/k*/*.json
+labs/k*/ctx.md
+labs/k3_store_vs_recompute/slots/

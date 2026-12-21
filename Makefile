@@ -4,7 +4,11 @@ MODEL ?= qwen3:8b
 MODELS ?= qwen3:8b qwen3:32b
 REPEATS ?= 10  # M5: sessions per row
 
-.PHONY: k1 k2 k3 k1-compare k2-compare m5 m5-compare all clean
+.PHONY: model k1 k2 k3 k1-compare k2-compare m5 m5-compare all clean
+
+model:  # model.gguf in this folder links to MODEL's file, so the steps you type say -m ../../model.gguf
+	ln -sf "$$($(PY) common/llama.py path $(MODEL))" model.gguf
+	@ls -l model.gguf
 
 k1:
 	$(PY) labs/k1_kv_size/run.py $(MODEL)
