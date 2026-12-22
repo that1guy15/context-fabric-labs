@@ -30,6 +30,7 @@ from common.llama import CONTEXT, LAB, refresh_latest, RESULTS, Server, context_
 TAG = sys.argv[1] if len(sys.argv) > 1 else "qwen3:8b"
 PREFIX_TOKENS = int(sys.argv[2]) if len(sys.argv) > 2 else 8000
 WINDOW = 32768  # the server's context window; the shared context plus a question has to fit in it
+PORT = 8092  # not 8091: the README's hand steps leave their own llama-server on 8091 in a second terminal
 QUESTION_A = "\n\nQuestion: who may apply changes to the payments account?"
 QUESTION_B = "\n\nQuestion: when are the change windows?"
 
@@ -51,7 +52,7 @@ def build_cases(prefix: str) -> list[tuple[str, str, str]]:
 def main():
     print(f"K2: prefix-cache hits and misses, model {TAG}")
     print(f"Starting llama-server, {WINDOW:,}-token window. Loading the model can take a minute.")
-    with Server(resolve_model(TAG), WINDOW, log=RESULTS / "k2-server.log") as srv:
+    with Server(resolve_model(TAG), WINDOW, port=PORT, log=RESULTS / "k2-server.log") as srv:
         # The shared context every request carries: the team file, cut or repeated to exactly PREFIX_TOKENS tokens,
         # then turned back into text so each case can edit it as text.
         tokens = context_tokens(srv, PREFIX_TOKENS)
