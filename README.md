@@ -19,6 +19,9 @@ don't need a GPU or an account. These two steps are the same for every lab, and 
 git clone https://github.com/that1guy15/context-fabric-labs ~/context-fabric-labs
 ```
 
+If it says the folder already exists, you cloned it for an earlier lab. Run
+`git -C ~/context-fabric-labs pull --autostash` instead: it gets the newest version and keeps your results.
+
 **2. Run its setup:**
 
 ```bash
@@ -28,9 +31,6 @@ git clone https://github.com/that1guy15/context-fabric-labs ~/context-fabric-lab
 It downloads the model server and a small model into that folder. The model is 1.8 GB, so this is the one long wait. On
 Ubuntu and Debian it also installs any everyday tools you're missing, and may ask for your password. Look for `Ready.` at
 the end.
-
-If you cloned the repo for an earlier lab, get the newest version with `git -C ~/context-fabric-labs pull` instead of
-step 1, then run step 2.
 
 **3. Pick a lab below and open its README.** Each one starts with these same two steps, then two of its own: `cd` to the
 lab's folder, and run the `setup.sh` in it. From there, every command runs in that one folder.
