@@ -15,38 +15,52 @@ watch the cache in production. Each step number below matches it.
 you paste the next one. Server commands go in a second terminal, terminal 2, and each one is marked. Each part ends
 with one or two questions to think through before you go on; the paid walk-through answers them.
 
-## Before you start
+## Set up
 
-You need `llama-server` from [llama.cpp](https://github.com/ggml-org/llama.cpp), `curl`, and Python 3.10 or newer,
-plus a local model. The repo's [README](https://github.com/that1guy15/context-fabric-labs#what-you-need) says how to
-get each one. The lab uses `qwen3:8b` from Ollama by default, and the numbers on this page are for that model.
+You need a Mac or a 64-bit Linux machine (on Windows, use WSL2) with `git`, 8 GB of memory and 6 GB of free disk. You
+don't need a GPU or an account. These two steps are the same for every lab, and you only do them once.
 
-Get the lab and go to its folder:
-
-```bash
-git clone https://github.com/that1guy15/context-fabric-labs
-```
+**1. Clone the repo:**
 
 ```bash
-cd context-fabric-labs/labs/k1_kv_size
+git clone https://github.com/that1guy15/context-fabric-labs ~/context-fabric-labs
 ```
 
-Link your model file at the top of the repo as `model.gguf`, so every server command below can say
-`-m ../../model.gguf`:
+If it says the folder already exists, you cloned it for an earlier lab. Run
+`git -C ~/context-fabric-labs pull --autostash` instead: it gets the newest version and keeps your results.
+
+**2. Run its setup:**
 
 ```bash
-make -C ../.. model
+~/context-fabric-labs/setup.sh
 ```
 
-It finds the file Ollama downloaded for `qwen3:8b` and shows the link. For another model, add `MODEL=` and an Ollama
-tag or the full path to a `.gguf` file.
+It downloads the model server and a small model into that folder. The model is 1.8 GB, so this is the one long wait. On
+Ubuntu and Debian it also installs any everyday tools you're missing, and may ask for your password. Look for `Ready.` at
+the end.
 
-The lab has three commands of its own. Everything else you type is `llama-server`, `curl`, `grep`, `cat` and your
-shell's arithmetic.
+## Set up this lab
+
+**1. Go to the lab's folder.** Every command from here on runs in this folder:
+
+```bash
+cd ~/context-fabric-labs/labs/k1_kv_size
+```
+
+**2. Run its setup:**
+
+```bash
+./setup.sh
+```
+
+It puts what this lab uses in the folder: `./llama-server`, and the model as `model.gguf`. Look for `Ready.` again. To
+start the lab over at any point, run it again.
+
+The lab has two commands of its own. Everything else you type is an ordinary tool: `llama-server`, `curl`, `grep`, `cat`
+and your shell's arithmetic.
 
 | Command | What it does |
 |---|---|
-| `make -C ../.. model` | Setup: links your model file as `model.gguf` |
 | `make k1` | The batch run at the end: nine server starts, three windows by three cache types, each checked against the arithmetic |
 | `make k1-compare` | Scores your batch run against the reference run in `results/` |
 
@@ -54,13 +68,20 @@ shell's arithmetic.
 
 ### 1. Start llama-server in a second terminal
 
-Open a second terminal, terminal 2, and go to this lab's folder in it with the same `cd` as above. Then start the
-server with a 4,096-token window:
+The server keeps a terminal busy, so open a second one and go to the lab's folder there too:
+
+**Terminal 2:**
+
+```bash
+cd ~/context-fabric-labs/labs/k1_kv_size
+```
+
+Start the server there, with a 4,096-token window:
 
 **Terminal 2** (leave it running):
 
 ```bash
-llama-server -m ../../model.gguf -c 4096 -fa on -lv 4 --port 8090 > f16.log 2>&1
+./llama-server -m model.gguf -c 4096 -fa on -lv 4 --port 8090 > f16.log 2>&1
 ```
 
 `-c 4096` sizes the cache for 4,096 tokens. `-fa on` turns on flash attention. `-lv 4` makes the log detailed enough
@@ -84,7 +105,7 @@ grep -wE "n_layer|n_head|n_head_kv|n_embd_head_k" f16.log
 ```
 
 Four numbers llama.cpp read from the model file: layers, attention heads, KV heads, and the length of each head.
-Look for 36, 32, 8 and 128. There are fewer KV heads than attention heads.
+Look for 28, 16, 8 and 128. There are fewer KV heads than attention heads.
 
 ### 4. Read what it reserved
 
@@ -93,7 +114,7 @@ grep "llama_kv_cache: size" f16.log
 ```
 
 The cache llama.cpp reserved when it started, before any prompt: the total, one cell per token of the window, the
-layers, then the K and V halves. Look for 576.00 MiB and 4096 cells.
+layers, then the K and V halves. Look for 448.00 MiB and 4096 cells.
 
 ### 5. Break it: start without the detailed log
 
@@ -102,7 +123,7 @@ Press Ctrl-C in terminal 2 to stop the server. Then start it again without `-lv 
 **Terminal 2** (leave it running):
 
 ```bash
-llama-server -m ../../model.gguf -c 4096 -fa on --port 8090 > quiet.log 2>&1
+./llama-server -m model.gguf -c 4096 -fa on --port 8090 > quiet.log 2>&1
 ```
 
 Give it a second to start, then read the whole log:
@@ -123,38 +144,38 @@ lines only appear at 4.
 
 ### 6. Bytes per token
 
-Every token stores a key and a value (2), at every layer (36), for every KV head (8), each 128 numbers long, at 2
+Every token stores a key and a value (2), at every layer (28), for every KV head (8), each 128 numbers long, at 2
 bytes per number in f16, the default cache type:
 
 ```bash
-echo $(( 2 * 36 * 8 * 128 * 2 ))
+echo $(( 2 * 28 * 8 * 128 * 2 ))
 ```
 
-Look for 147456: bytes per token, which is 144 KiB.
+Look for 114688: bytes per token, which is 112 KiB.
 
 ### 7. Times the window, in MiB
 
 ```bash
-echo $(( 2 * 36 * 8 * 128 * 2 * 4096 / 1024 / 1024 ))
+echo $(( 2 * 28 * 8 * 128 * 2 * 4096 / 1024 / 1024 ))
 ```
 
-Look for 576: step 4's number, from the shape alone.
+Look for 448: step 4's number, from the shape alone.
 
 ### 8. Break it: use the other head count
 
-Put the 32 attention heads where the 8 KV heads were:
+Put the 16 attention heads where the 8 KV heads were:
 
 ```bash
-echo $(( 2 * 36 * 32 * 128 * 2 * 4096 / 1024 / 1024 ))
+echo $(( 2 * 28 * 16 * 128 * 2 * 4096 / 1024 / 1024 ))
 ```
 
-2304: four times what llama.cpp reserved. Qwen3-8B shares each KV head among four attention heads (its log says
-`n_gqa = 4`), and the cache stores only the KV heads.
+896: twice what llama.cpp reserved. Qwen3-1.7B shares each KV head between two attention heads (its log says
+`n_gqa = 2`), and the cache stores only the KV heads.
 
 ### Think it through
 
 1. The formula used only the model's shape, the window and the bytes per number, so what would you check about a different model before you trust it?
-2. Counting all 32 heads made the estimate four times too big, so what would that mistake cost a team planning hardware, and what would the opposite mistake cost?
+2. Counting all 16 heads doubled the estimate, so what would that mistake cost a team planning hardware, and what would the opposite mistake cost?
 
 ## Part 3: change the window and the cache type
 
@@ -164,7 +185,7 @@ q8_0 stores numbers in blocks of 32: one byte each, plus a 2-byte scale per bloc
 instead of 64. Four times the window, a little over half the bytes:
 
 ```bash
-echo $(( 2 * 36 * 8 * 128 * 34 / 32 * 16384 / 1024 / 1024 ))
+echo $(( 2 * 28 * 8 * 128 * 34 / 32 * 16384 / 1024 / 1024 ))
 ```
 
 That's your prediction, in MiB.
@@ -176,7 +197,7 @@ Press Ctrl-C in terminal 2, then:
 **Terminal 2** (leave it running):
 
 ```bash
-llama-server -m ../../model.gguf -c 16384 -fa on --cache-type-k q8_0 --cache-type-v q8_0 -lv 4 --port 8090 > q8.log 2>&1
+./llama-server -m model.gguf -c 16384 -fa on --cache-type-k q8_0 --cache-type-v q8_0 -lv 4 --port 8090 > q8.log 2>&1
 ```
 
 `--cache-type-k` and `--cache-type-v` set the precision of the keys and of the values, separately.
@@ -196,7 +217,7 @@ Press Ctrl-C in terminal 2, then start it with `--cache-type-k q8_0` alone:
 **Terminal 2** (leave it running):
 
 ```bash
-llama-server -m ../../model.gguf -c 16384 -fa on --cache-type-k q8_0 -lv 4 --port 8090 > k-only.log 2>&1
+./llama-server -m model.gguf -c 16384 -fa on --cache-type-k q8_0 -lv 4 --port 8090 > k-only.log 2>&1
 ```
 
 ```bash
@@ -219,7 +240,7 @@ Press Ctrl-C in terminal 2. Start the q8_0 server again, this time with no `-fa`
 **Terminal 2** (leave it running):
 
 ```bash
-llama-server -m ../../model.gguf -c 16384 --cache-type-k q8_0 --cache-type-v q8_0 -lv 4 --port 8090 > auto.log 2>&1
+./llama-server -m model.gguf -c 16384 --cache-type-k q8_0 --cache-type-v q8_0 -lv 4 --port 8090 > auto.log 2>&1
 ```
 
 ```bash
@@ -236,7 +257,7 @@ straight to terminal 2:
 **Terminal 2** (it won't stay running):
 
 ```bash
-llama-server -m ../../model.gguf -c 16384 -fa off --cache-type-k q8_0 --cache-type-v q8_0 --port 8090
+./llama-server -m model.gguf -c 16384 -fa off --cache-type-k q8_0 --cache-type-v q8_0 --port 8090
 ```
 
 It stops within a second or so. Look for `quantized V cache requires flash_attn to be enabled`, then
@@ -251,24 +272,20 @@ It stops within a second or so. Look for `quantized V cache requires flash_attn 
 
 You did three sizes by hand. `make k1` does nine: windows of 4,096, 16,384 and 32,768 tokens, each at f16, q8_0 and
 q4_0. For each one it starts llama-server on port 8090, reads the same size line from its log, checks it against the
-same arithmetic, and stops the server. Nothing may be running in terminal 2. From the repo's top folder:
-
-```bash
-cd ../..
-```
+same arithmetic, and stops the server. Nothing may be running in terminal 2:
 
 ```bash
 make k1
 ```
 
-About 10 seconds on an M4 Max. Look for `match` on every row, and a per-token column that doesn't change with the
+It took 6 seconds on an M4 Max and 16 on four CPU cores. Look for `match` on every row, and a per-token column that doesn't change with the
 window.
 
 ```bash
 make k1-compare
 ```
 
-Scores your run against the reference run in `results/`. On `qwen3:8b` every size should say `same`.
+Scores your run against the reference run in `results/`. Every size should say `same`, on any computer.
 
 ### Think it through
 
