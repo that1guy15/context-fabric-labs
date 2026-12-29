@@ -6,6 +6,7 @@ results/*.log
 results/server-*.log
 labs/m5_poisoning/checkout-api/
 labs/m5_poisoning/team-memory/
+labs/m5_poisoning/clean.jsonl
 tools/
 apt.log
 models/

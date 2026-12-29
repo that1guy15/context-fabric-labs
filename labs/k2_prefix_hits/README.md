@@ -15,37 +15,52 @@ cache hits in production. Each step number below matches it.
 you paste the next one. Each part ends with one or two questions to think through before you go on; the paid
 walk-through answers them.
 
-## Before you start
+## Set up
 
-You need `llama-server` from [llama.cpp](https://github.com/ggml-org/llama.cpp), `curl`, `jq`, `perl` and Python 3.10
-or newer, plus a local model. The repo's [README](https://github.com/that1guy15/context-fabric-labs#what-you-need)
-says how to get each one. The lab uses `qwen3:8b` from Ollama by default.
+You need a Mac or a 64-bit Linux machine (on Windows, use WSL2) with `git`, 8 GB of memory and 6 GB of free disk. You
+don't need a GPU or an account. These two steps are the same for every lab, and you only do them once.
 
-Get the lab and go to its folder:
-
-```bash
-git clone https://github.com/that1guy15/context-fabric-labs
-```
+**1. Clone the repo:**
 
 ```bash
-cd context-fabric-labs/labs/k2_prefix_hits
+git clone https://github.com/that1guy15/context-fabric-labs ~/context-fabric-labs
 ```
 
-Point the lab at your model:
+If it says the folder already exists, you cloned it for an earlier lab. Run
+`git -C ~/context-fabric-labs pull --autostash` instead: it gets the newest version and keeps your results.
+
+**2. Run its setup:**
 
 ```bash
-make -C ../.. model
+~/context-fabric-labs/setup.sh
 ```
 
-It links `model.gguf` in the repo's top folder to the file Ollama downloaded for `qwen3:8b`, so every server command
-below says `-m ../../model.gguf`. To use a GGUF file instead, run `make -C ../.. model MODEL=` followed by its path.
+It downloads the model server and a small model into that folder. The model is 1.8 GB, so this is the one long wait. On
+Ubuntu and Debian it also installs any everyday tools you're missing, and may ask for your password. Look for `Ready.` at
+the end.
 
-The lab has three commands of its own. Everything else you type is an ordinary tool: `llama-server`, `curl`, `jq`,
+## Set up this lab
+
+**1. Go to the lab's folder.** Every command from here on runs in this folder:
+
+```bash
+cd ~/context-fabric-labs/labs/k2_prefix_hits
+```
+
+**2. Run its setup:**
+
+```bash
+./setup.sh
+```
+
+It puts what this lab uses in the folder: `./llama-server`, the model as `model.gguf`, and an example team's context file.
+Look for `Ready.` again. To start the lab over at any point, run it again.
+
+The lab has two commands of its own. Everything else you type is an ordinary tool: `llama-server`, `curl`, `jq`,
 `perl`, `grep`.
 
 | Command | What it does |
 |---|---|
-| `make -C ../.. model` | Setup: links `model.gguf` to your model file |
 | `make k2` | The batch at the end: the five cases at 8,000 tokens, measured in one run |
 | `make k2-compare` | Scores your batch run against the reference run in `results/` |
 
@@ -53,13 +68,20 @@ The lab has three commands of its own. Everything else you type is an ordinary t
 
 ### 1. Start the server
 
-Open a second terminal and go to the same folder (`cd context-fabric-labs/labs/k2_prefix_hits` from where you
-cloned). Start the server there.
+The server keeps a terminal busy, so open a second one and go to the lab's folder there too:
+
+**Terminal 2:**
+
+```bash
+cd ~/context-fabric-labs/labs/k2_prefix_hits
+```
+
+Start the server there:
 
 **Terminal 2** (leave it running):
 
 ```bash
-llama-server -m ../../model.gguf -c 16384 -np 1 -fa on -lv 4 --log-file server.log --port 8091
+./llama-server -m model.gguf -c 16384 -np 1 -fa on -lv 4 --log-file server.log --port 8091
 ```
 
 `-np 1` gives the server one slot, so every request shares one cache. `-c 16384` is the context window in tokens.
@@ -79,7 +101,7 @@ Look for: `{"status":"ok"}`.
 Make a working copy of the context file, so you can edit it:
 
 ```bash
-cp ../../data/team-context.md ctx.md
+cp team-context.md ctx.md
 ```
 
 Wrap it in a request:
@@ -221,7 +243,7 @@ Look for: `cache_n` 0. One word, and the whole file is computed again.
 Build a request from the original file, unedited:
 
 ```bash
-jq -n --rawfile ctx ../../data/team-context.md '{prompt: $ctx, n_predict: 1, cache_prompt: true}' > other.json
+jq -n --rawfile ctx team-context.md '{prompt: $ctx, n_predict: 1, cache_prompt: true}' > other.json
 ```
 
 The one slot holds your edited `Note:` prompt. Predict `cache_n` for the other team's request, then send it:
@@ -254,7 +276,7 @@ In terminal 2, press Ctrl-C to stop the server, then start it again with the hos
 **Terminal 2** (leave it running):
 
 ```bash
-llama-server -m ../../model.gguf -c 16384 -np 1 -fa on -lv 4 --log-file server.log --port 8091 --cache-ram 0
+./llama-server -m model.gguf -c 16384 -np 1 -fa on -lv 4 --log-file server.log --port 8091 --cache-ram 0
 ```
 
 Send your request, the other team's, then yours again:
@@ -280,7 +302,7 @@ In terminal 2, press Ctrl-C, then start the server with two slots.
 **Terminal 2** (leave it running):
 
 ```bash
-llama-server -m ../../model.gguf -c 16384 -np 2 -fa on -lv 4 --log-file server.log --port 8091 --cache-ram 0
+./llama-server -m model.gguf -c 16384 -np 2 -fa on -lv 4 --log-file server.log --port 8091 --cache-ram 0
 ```
 
 Send the two requests in turns, twice. `id_slot` says which slot took each one:
@@ -324,12 +346,6 @@ file repeated to 8,000 tokens: cold, the same again, a new question at the end, 
 word changed halfway. First press Ctrl-C in terminal 2: the batch starts its own server, and two copies of the model
 need twice the memory.
 
-Go to the repo's top folder:
-
-```bash
-cd ../..
-```
-
 ```bash
 make k2
 ```
@@ -340,7 +356,7 @@ Then check your run against the reference run in `results/`:
 make k2-compare
 ```
 
-Look for: `same` on every token count with qwen3:8b, `yes` on every line of the pattern, and milliseconds that are
+Look for: `same` on every token count, `yes` on every line of the pattern, and milliseconds that are
 your machine's own.
 
 The batch's server keeps the host-memory cache on, as llama-server does by default. When case 5 arrived, the slot

@@ -1,9 +1,10 @@
 """Check your K2 run against the reference run that ships in results/.
 
-The reference is the run the walk-through describes: qwen3:8b on an Apple M4 Max, 2 Dec 2026.
+The reference is the labs' small model, Qwen3-1.7B, on an Apple M4 Max, 29 Dec 2026. If you ran qwen3:8b, it's the
+2 Dec 2026 run of that model instead.
 
-- Token counts depend only on the model file, the shared context and llama.cpp, not on your hardware. With qwen3:8b
-  and the default 8,000-token context they should be identical to the reference.
+- Token counts depend only on the model file, the shared context and llama.cpp, not on your hardware. With either of
+  those models and the default 8,000-token context they should be identical to the reference.
 - Prompt times depend on your hardware and on what else is running, so expect different numbers.
 - The pattern should hold on any model: hits reuse almost everything and take milliseconds, a change at the start
   reuses nothing, and a change in the middle reuses only the part before it.
@@ -17,14 +18,16 @@ import textwrap
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from common.llama import LAB, RESULTS, newest_run  # noqa: E402
+from common.llama import LAB, RESULTS  # noqa: E402
 
 def say(text: str, first: str = "", rest: str = "   ") -> None:
     """Print a sentence wrapped to 78 columns, with `rest` indenting the lines after the first."""
     print(textwrap.fill(text, 78, initial_indent=first, subsequent_indent=rest))
 
 
-REFERENCE = RESULTS / "k2-prefix-hits-qwen3-8b-2026-12-02T1013.json"
+# The runs that ship with the repo, by model. Yours is compared with the one for the same model, or with the first.
+REFERENCES = {"Qwen3-1.7B-Q8_0.gguf": RESULTS / "k2-prefix-hits-Qwen3-1.7B-Q8_0-2026-12-29T1014.json",
+              "qwen3:8b": RESULTS / "k2-prefix-hits-qwen3-8b-2026-12-02T1013.json"}
 
 
 def pattern_checks(rows: list[dict]) -> list[tuple[str, bool]]:
@@ -44,12 +47,15 @@ def pattern_checks(rows: list[dict]) -> list[tuple[str, bool]]:
 
 
 def main():
-    mine = Path(sys.argv[1]) if len(sys.argv) > 1 else newest_run("k2-prefix-hits-*.json", exclude=REFERENCE)
+    yours = [p for p in RESULTS.glob("k2-prefix-hits-*.json") if p not in REFERENCES.values()]
+    mine = Path(sys.argv[1]) if len(sys.argv) > 1 else max(yours, key=lambda p: p.stat().st_mtime, default=None)
     if mine is None:
         sys.exit("There's no K2 run of your own in results/ yet. Run `make k2` first.")
-    ref, run = json.loads(REFERENCE.read_text()), json.loads(mine.read_text())
+    run = json.loads(mine.read_text())
+    reference = REFERENCES.get(run["model"], next(iter(REFERENCES.values())))
+    ref = json.loads(reference.read_text())
     print("Comparing two runs in results/:")
-    print(f"  reference  {REFERENCE.name}  ({ref['model']}, M4 Max)")
+    print(f"  reference  {reference.name}  ({ref['model']}, M4 Max)")
     print(f"  yours      {mine.name if mine.parent == RESULTS else mine}  ({run['model']})\n")
 
     same_setup = (run["model"], run["prefix_tokens"]) == (ref["model"], ref["prefix_tokens"])
