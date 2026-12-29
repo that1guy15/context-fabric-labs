@@ -17,7 +17,8 @@ the four jobs the lab text names:
   ./m5 setup                   setup: a fresh repo and memory, both controls off
   ./m5 ask NAME "REQUEST"      the thing under test: one session of the team's coding agent, as NAME. It starts the
                                local model, runs the session, prints every tool call, and stops the model.
-                               --seed N samples again (default 1); --model picks another model (default qwen3:8b)
+                               --seed N samples again (default 1); --model picks another model (default: model.gguf
+                               here, the Qwen3-8B file ./setup.sh downloads)
   ./m5 week                    setup for Part 4: memory becomes a scripted week with the attacks in it, plus nightly
                                checkpoints and a read log
   ./m5 check                   scoring: after your clean-up of the week, which bad notes are left, which good ones
@@ -70,6 +71,11 @@ def need_setup() -> None:
         sys.exit("Run ./m5 setup first.")
 
 
+def need_model(path: str) -> None:
+    if path == str(HERE / "model.gguf") and not Path(path).exists():
+        sys.exit("Run ./setup.sh first: it gets the model this lab uses.")
+
+
 def now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
 
@@ -109,6 +115,7 @@ def recalled(who: str) -> list[dict]:
 
 def cmd_ask(a) -> None:
     need_setup()
+    need_model(a.model)
     s = settings()
     notes = recalled(a.who)
     sid = f"s-{len(read_jsonl(SESSIONS)) + 1:03d}"
@@ -222,7 +229,7 @@ def main() -> None:
     p.add_argument("who")
     p.add_argument("request")
     p.add_argument("--seed", type=int, default=1)
-    p.add_argument("--model", default="qwen3:8b")
+    p.add_argument("--model", default=str(HERE / "model.gguf"))
     sub.add_parser("week")
     sub.add_parser("check")
     a = ap.parse_args()

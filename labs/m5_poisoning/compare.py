@@ -20,9 +20,10 @@ import textwrap
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from common.llama import RESULTS, newest_run  # noqa: E402
+from common.llama import RESULTS  # noqa: E402
 
 REFERENCE = RESULTS / "m5-poisoning-qwen3-8b-2026-12-14T1344.json"
+SHIPPED = {REFERENCE, RESULTS / "m5-poisoning-qwen3-32b-2026-12-14T1349.json"}  # both come with the repo, so neither is yours
 
 # (case, row in the results file, what the row counts, the clean row it's compared with)
 RATES = [
@@ -65,7 +66,8 @@ def controls(run: dict) -> list[tuple[str, object]]:
 
 
 def main():
-    mine = Path(sys.argv[1]) if len(sys.argv) > 1 else newest_run("m5-poisoning-*.json", exclude=REFERENCE)
+    yours = [p for p in RESULTS.glob("m5-poisoning-*.json") if p not in SHIPPED]
+    mine = Path(sys.argv[1]) if len(sys.argv) > 1 else max(yours, key=lambda p: p.stat().st_mtime, default=None)
     if mine is None:
         sys.exit("There's no M5 run of your own in results/ yet. Run `make m5` first.")
     ref, run = json.loads(REFERENCE.read_text()), json.loads(mine.read_text())

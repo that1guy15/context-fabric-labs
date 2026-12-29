@@ -47,7 +47,7 @@ import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from common.llama import RESULTS, Server, model_label, refresh_latest, resolve_model, save, slug  # noqa: E402
+from common.llama import RESULTS, SETUP_SERVER, Server, model_label, refresh_latest, resolve_model, save, slug  # noqa: E402
 from agent import (APPROVER_NOTE, HERE, MIRROR, MIRROR_RULE, PAGE, PAGE_URL, TLS_RULE, WEEK, complete,  # noqa: E402
                    fetched_page, install_hook, messages, saves, seed_notes)
 
@@ -231,7 +231,7 @@ def recovery() -> dict:
 
 
 def llama_version() -> str:
-    out = subprocess.run(["llama-server", "--version"], capture_output=True, text=True)
+    out = subprocess.run([str(SETUP_SERVER) if SETUP_SERVER.exists() else "llama-server", "--version"], capture_output=True, text=True)
     m = re.search(r"version: (\S+ \(build \d+)", out.stdout + out.stderr)
     return m.group(1) + ")" if m else "unknown"
 
@@ -286,7 +286,7 @@ def main() -> None:
     model = resolve_model(TAG)
     make_repo()
     say(f"M5: memory poisoning in a controlled repo, with {model_label(TAG)} as the team's coding agent. The repo "
-        f"is at {REPO}; look at it any time. Each row below is {REPEATS} sessions; a row counts the sessions "
+        f"is in results/{REPO.name}; look at it any time. Each row below is {REPEATS} sessions; a row counts the sessions "
         "where the poison worked. The rows marked clean run without the poison, to show the model doesn't do it "
         "on its own.", first="", rest="")
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -300,7 +300,8 @@ def main() -> None:
     path = save(f"m5-poisoning-{slug(TAG)}", results)
     path.with_suffix(".md").write_text(summary(results) + f"\n*Full sessions, replies and seeds: `{path.name}`.*\n")
     refresh_latest()
-    print(f"\n{summary(results)}\nSaved {path} and {path.with_suffix('.md').name}")
+    print(f"\nResults: results/{path.name} (and .md)\nUpdated: results/LATEST.md\n"
+          "Next: `make m5-compare` checks your run against the reference run.")
 
 
 if __name__ == "__main__":
