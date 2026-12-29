@@ -19,7 +19,12 @@ RESULTS = LAB / "results"
 OLLAMA = Path.home() / ".ollama" / "models"
 
 
+SETUP_SERVER = LAB / "tools" / "llama" / "llama-server"  # what setup.sh downloaded; without it, the one on your PATH
 CONTEXT = LAB / "data" / "team-context.md"  # the shared context the labs send: a fictional team's conventions file
+
+
+class ModelNotFound(SystemExit):
+    """No model file where the lab looked. A SystemExit, so any lab command prints its message and stops, no trace."""
 
 
 def resolve_model(arg: str) -> Path:
@@ -30,6 +35,10 @@ def resolve_model(arg: str) -> Path:
             if fh.read(4) != b"GGUF":
                 raise ValueError(f"{path} is not a GGUF file")
         return path
+    if "/" in arg or arg.endswith(".gguf"):  # meant as a file, so don't look in Ollama's folder for it
+        if arg == "model.gguf":  # the link setup.sh makes, and what `make k1`, `make k2` and `make k3` use
+            raise ModelNotFound("The labs aren't set up in this folder yet. In the repo's top folder, run ./setup.sh")
+        raise ModelNotFound(f"There's no file at {path}. Give the full path to a .gguf file that exists.")
     return ollama_gguf(arg)
 
 
@@ -43,6 +52,11 @@ def ollama_gguf(tag: str) -> Path:
     """Path of the GGUF file Ollama already downloaded for `name:tag`, so labs reuse it instead of downloading."""
     name, _, version = tag.partition(":")
     manifest = OLLAMA / "manifests" / "registry.ollama.ai" / "library" / name / (version or "latest")
+    if not manifest.is_file():  # Ollama isn't installed here, or hasn't downloaded this model
+        raise ModelNotFound(
+            f"Ollama hasn't downloaded {tag} on this computer (there's no {manifest}).\n"
+            f"If you use Ollama, download it with:  ollama pull {tag}\n"
+            f"If you don't, run ./setup.sh in the repo's top folder: it downloads a small model for the labs.")
     layers = json.loads(manifest.read_text())["layers"]
     digest = next(lay["digest"] for lay in layers if lay["mediaType"].endswith("image.model"))
     path = OLLAMA / "blobs" / digest.replace(":", "-")
@@ -59,7 +73,7 @@ class Server:
                  extra: list[str] | None = None, log: Path | None = None):
         self.port, self.log = port, log or RESULTS / f"server-{port}.log"
         self.log.parent.mkdir(parents=True, exist_ok=True)
-        self.args = ["llama-server",
+        self.args = [str(SETUP_SERVER) if SETUP_SERVER.exists() else "llama-server",
                      "-m", str(model),                 # the GGUF model file
                      "-c", str(ctx),                   # context window in tokens; the KV cache is sized for it
                      "-ngl", "99",                     # put every layer on the GPU
@@ -73,7 +87,10 @@ class Server:
 
     def __enter__(self):
         self.fh = self.log.open("w")
-        self.proc = subprocess.Popen(self.args, stdout=self.fh, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            self.proc = subprocess.Popen(self.args, stdout=self.fh, stderr=subprocess.STDOUT, start_new_session=True)
+        except FileNotFoundError:
+            raise SystemExit("llama-server isn't on this computer yet. In the repo's top folder, run ./setup.sh") from None
         deadline = time.time() + 300
         while time.time() < deadline:
             if self.proc.poll() is not None:
@@ -134,14 +151,20 @@ def kv_report(log: str) -> dict:
 BYTES_PER_VALUE = {"f16": 2.0, "bf16": 2.0, "q8_0": 34 / 32, "q4_0": 18 / 32}
 
 
+def _model_file(tag: str) -> Path:
+    """The file a path names, so results say which model ran: for the model.gguf link, the file it points at."""
+    path = Path(tag).expanduser()
+    return Path(os.readlink(path)) if path.is_symlink() else path
+
+
 def model_label(tag: str) -> str:
     """The model as results files record it: the Ollama tag, or a GGUF file's name (never its full path)."""
-    return Path(tag).name if ("/" in tag or tag.endswith(".gguf")) else tag
+    return _model_file(tag).name if ("/" in tag or tag.endswith(".gguf")) else tag
 
 
 def slug(tag: str) -> str:
     """A results-file name for a model: an Ollama tag (qwen3:8b -> qwen3-8b) or a GGUF path (its file name)."""
-    return Path(tag).stem if ("/" in tag or tag.endswith(".gguf")) else tag.replace(":", "-")
+    return _model_file(tag).stem if ("/" in tag or tag.endswith(".gguf")) else tag.replace(":", "-")
 
 
 def save(name: str, payload: dict) -> Path:
@@ -171,8 +194,11 @@ def refresh_latest() -> Path:
     return out
 
 
-if __name__ == "__main__":  # `python3 common/llama.py path qwen3:8b`: the model file `make model` links
+if __name__ == "__main__":  # `python3 common/llama.py path qwen3:8b`: the model file setup.sh links
     import sys
     if sys.argv[1:2] != ["path"] or len(sys.argv) != 3:
         sys.exit("usage: python3 common/llama.py path MODEL   (an Ollama tag such as qwen3:8b, or a .gguf file)")
-    print(resolve_model(sys.argv[2]))
+    try:
+        print(resolve_model(sys.argv[2]))
+    except (ModelNotFound, ValueError) as err:  # a plain message and exit 1, so setup.sh stops there
+        sys.exit(str(err))

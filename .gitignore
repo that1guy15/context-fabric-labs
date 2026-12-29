@@ -6,8 +6,13 @@ results/*.log
 results/server-*.log
 labs/m5_poisoning/checkout-api/
 labs/m5_poisoning/team-memory/
+tools/
+apt.log
 models/
 model.gguf
+labs/*/llama-server
+labs/*/results
+labs/*/team-context.md
 labs/k*/*.log
 labs/k*/*.json
 labs/k*/ctx.md
